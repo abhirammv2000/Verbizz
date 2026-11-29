@@ -1,10 +1,10 @@
-# Verbizz - Personalized Business Recommendation System
+# Verbizz: business recommendations over gRPC
 
-Verbizz is a scalable, cloud-based platform designed to deliver personalized business recommendations. This project leverages modern technologies like Flask, gRPC, Redis, Kafka, PostgreSQL, and Kubernetes to provide a seamless user experience for updating preferences and receiving recommendations in real-time.
+Verbizz recommends local businesses. A user signs up with the categories they like and their city, and the app lists the ten closest matches in that city. A Flask frontend talks to a Python gRPC backend, PostgreSQL stores users and businesses, Redis caches recommendations for an hour, and Kafka carries preference changes from the frontend to a backend consumer.
 
 ## Table of Contents
 - [Project Overview](#project-overview)
-- [Features](#features)
+- [How it works](#how-it-works)
 - [Technologies Used](#technologies-used)
 - [System Architecture](#system-architecture)
 - [Installation](#installation)
@@ -12,22 +12,17 @@ Verbizz is a scalable, cloud-based platform designed to deliver personalized bus
   - [Frontend Setup](#frontend-setup)
 - [Data Directory](#data-directory)
 - [Usage](#usage)
-- [Future Enhancements](#future-enhancements)
+- [Possible next steps](#possible-next-steps)
 
 ## Project Overview
-Verbizz allows users to:
-- Update their preferences (e.g., categories and city).
-- View personalized business recommendations.
-- Experience real-time updates powered by Kafka.
+A user registers with an email, password, a few categories and a city, then sees recommendations and can change their preferences later.
 
-The project is built on a microservices architecture, ensuring scalability, reliability, and performance.
-
-## Features
-- **User-Friendly Interface**: Simple and interactive UI for updating preferences and receiving recommendations.
-- **Preference Updates over Kafka**: when a user changes their preferences, the frontend publishes a message to Kafka and a consumer in the backend refreshes the cached recommendations.
-- **Fast Performance**: Redis caching reduces latency and enhances user experience.
-- **Scalability**: Kubernetes orchestrates microservices for seamless scaling.
-- **Secure Storage**: PostgreSQL stores user profiles and business data securely.
+## How it works
+- **Recommendations:** the backend keeps only businesses in the user's city, turns the user's categories and each business's category text into TF-IDF vectors, and ranks businesses by cosine similarity. The top 10 are returned.
+- **Caching:** results are stored in Redis under the categories and city for one hour, so a repeat request skips the ranking.
+- **Preference updates over Kafka:** when a user changes their preferences, the frontend publishes a message to Kafka and a consumer in the backend refreshes the cached recommendations.
+- **Storage:** PostgreSQL holds user profiles and the business table.
+- **Deployment files:** there are Kubernetes manifests for each service, untested (see Known Limitations).
 
 ## Technologies Used
 ### Backend
@@ -50,27 +45,23 @@ The project is built on a microservices architecture, ensuring scalability, reli
 
 ## Application Screenshots
 
-Below are screenshots showcasing the key features of the Verbizz application:
+### Register
+New users enter an email, password, name, categories and city.
 
-### 1. **Register**
-   - **Description**: The registration page allows new users to create an account by providing their email, password, name, preferences (categories), and city.
-   - **Screenshot**:  
-     ![Register](Images/register.png)
+![Register](Images/register.png)
 
-### 2. **Login**
-   - **Description**: The login page enables existing users to securely access their accounts using their email and password.
-   - **Screenshot**:  
-     ![Login](Images/login.png)
+### Login
+![Login](Images/login.png)
 
-### 3. **Recommendations**
-   - **Description**: The recommendations page displays personalized business suggestions based on user preferences, such as category and city.
-   - **Screenshot**:  
-     ![Recommendations](Images/recommend.png)
+### Recommendations
+The ten best matches for the user's categories in their city.
 
-### 4. **Update Preferences**
-   - **Description**: The update preferences page allows users to modify their preferences for categories and city, dynamically updating the recommendations.
-   - **Screenshot**:  
-     ![Update Preferences](Images/update_pref.png)
+![Recommendations](Images/recommend.png)
+
+### Update preferences
+Changing categories or city changes the recommendations.
+
+![Update Preferences](Images/update_pref.png)
 ## Installation
 
 ### Quick start with Docker Compose
@@ -138,23 +129,13 @@ Use this if you want to run the Python code outside Docker. You then need Postgr
     ```
 ## Data Directory
 
-The `data` directory contains essential files for recommendations. Below is a description of its contents:
+The three files in `data/`:
 
-### Contents
-1. **`final_cleaned_data.csv`**:
-   - **Description**: Preprocessed and cleaned data used for generating recommendations.
-   - **Purpose**: Provides structured data input for the recommendation engine.
+- `final_cleaned_data.csv`: the cleaned business data. `backend/db/init.sql` loads it into PostgreSQL.
+- `full_data.pkl`: the same data as a pickled DataFrame, which the gRPC server loads at startup and recommends from.
+- `tfidf_vectorizer.pkl`: the fitted TF-IDF vectorizer for the category text, also loaded at startup.
 
-2. **`full_data.pkl`**:
-   - **Description**: Serialized file containing the full dataset.
-   - **Purpose**: Used for training and testing the recommendation model.
-
-3. **`tfidf_vectorizer.pkl`**:
-   - **Description**: Pre-trained TF-IDF vectorizer model.
-   - **Purpose**: Extracts features from textual data for content-based recommendations.
-  
-- These files are required for backend services and must not be modified unless re-training or re-processing is performed.
-- Ensure these files are accessible to the backend during execution.
+If you change the data, refit the vectorizer too, or the vectors will not match.
 
 ## Usage
 1. Navigate to the frontend URL (default: `http://127.0.0.1:5000`).
@@ -170,11 +151,10 @@ The `data` directory contains essential files for recommendations. Below is a de
 - **The Kubernetes files are not tested.** `postgres-deployment.yaml` mounts a `hostPath` from the original author's machine, and the image in `grpc-server-deployment.yaml` is `dkiran760/grpc-server`. `deploy-all.sh` now creates the secrets from environment variables (`POSTGRES_PASSWORD`, `JWT_SECRET_KEY`), but it has not been run against a cluster. `clean-k8s.sh` deletes everything in the current namespace, so check your `kubectl` context before running it.
 - **Old secrets are still in git history.** Earlier commits contain a committed `.env` and a Postgres password. Treat those values as exposed and do not reuse them.
 
-## Future Enhancements
-- Integrate advanced machine learning models for more accurate recommendations.
-- Enhance UI/UX for a richer user experience.
-- Add support for multilingual recommendations.
-- Implement detailed analytics and reporting features. 
+## Possible next steps
+- Use ratings, review counts and price in the ranking, not just category text.
+- Recommend from the PostgreSQL table instead of the pickle, so new businesses show up.
+- Verify the JWT on each call and add automated tests.
+
 ---
-For any queries or contributions, please contact Kiran Devihosur at kirandevihosur74@gmail.com  
-Happy coding! 🎉
+For questions or contributions, contact Kiran Devihosur at kirandevihosur74@gmail.com.
